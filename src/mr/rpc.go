@@ -6,24 +6,52 @@ package mr
 // remember to capitalize all names.
 //
 
-import "os"
-import "strconv"
+import (
+	"os"
+	"strconv"
+)
 
-//
-// example to show how to declare the arguments
-// and reply for an RPC.
-//
-
-type ExampleArgs struct {
-	X int
+type InitArgs struct {
 }
 
-type ExampleReply struct {
-	Y int
+type InitReply struct {
+	NMap     int
+	NReduce  int
+	WorkerID int
 }
 
-// Add your RPC definitions here.
+type GetMapTaskArgs struct {
+}
 
+type GetMapTaskReply struct {
+	Ok     bool
+	Finish bool
+	Input  string
+	TaskID int
+}
+
+type FinishMapTaskArgs struct {
+	TaskID int
+}
+
+type FinishMapTaskReply struct {
+}
+
+type GetReduceTaskArgs struct {
+}
+
+type GetReduceTaskReply struct {
+	Ok     bool
+	Finish bool
+	TaskID int
+}
+
+type FinishReduceTaskArgs struct {
+	TaskID int
+}
+
+type FinishReduceTaskReply struct {
+}
 
 // Cook up a unique-ish UNIX-domain socket name
 // in /var/tmp, for the master.

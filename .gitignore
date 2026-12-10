@@ -1,3 +1,8 @@
 pkg/
 api.key
 *-handin.tar.gz
+
+.idea
+
+# Exercise 1
+src/main/mr-*

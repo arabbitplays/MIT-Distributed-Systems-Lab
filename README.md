@@ -1,6 +1,6 @@
 # MIT Distributed Systems Lab
 
-Lay exersises for 6.824 Distributes Systems of spring 2020. Initial commit cloned via `git clone git://g.csail.mit.edu/6.824-golabs-2020 6.824`, homespage with description is [here](http://nil.csail.mit.edu/6.824/2020/).
+Lab exersises for 6.824 Distributes Systems of spring 2020. Initial commit cloned via `git clone git://g.csail.mit.edu/6.824-golabs-2020 6.824`, homespage with description is [here](http://nil.csail.mit.edu/6.824/2020/).
 
 ## Map Reduce
 
