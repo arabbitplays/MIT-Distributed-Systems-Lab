@@ -52,11 +52,17 @@ type Raft struct {
 	dead      int32               // set by Kill()
 
 	currentTerm int
-	votedFor    int
 	log         *Log
+	applyCh     chan ApplyMsg
 
-	isLeader        bool
+	commitIndex int
+
+	votedFor        int
 	electionTimeout time.Time
+
+	isLeader   bool
+	nextIndex  []int
+	matchIndex []int
 }
 
 // return currentTerm and whether this server believes it is the leader.
@@ -69,6 +75,10 @@ func (rf *Raft) GetState() (int, bool) {
 	term = rf.currentTerm
 	isleader = rf.isLeader
 	rf.mu.Unlock()
+
+	if isleader {
+		DPrintf("Raft %d claims to be leader of term %d", rf.me, term)
+	}
 
 	return term, isleader
 }
@@ -120,11 +130,16 @@ func (rf *Raft) readPersist(data []byte) {
 // term. the third return value is true if this server believes it is
 // the leader.
 func (rf *Raft) Start(command interface{}) (int, int, bool) {
-	index := -1
-	term := -1
-	isLeader := true
+	rf.mu.Lock()
+	defer rf.mu.Unlock()
 
-	// Your code here (2B).
+	if !rf.isLeader {
+		return -1, -1, false
+	}
+
+	index := rf.log.append(command, rf.currentTerm)
+	term := rf.currentTerm
+	isLeader := true
 
 	return index, term, isLeader
 }
@@ -165,11 +180,17 @@ func Make(peers []*labrpc.ClientEnd, me int,
 	rf.me = me
 
 	rf.log = &Log{}
+	rf.applyCh = applyCh
 	rf.electionTimeout = getNewElectionTimeout()
-	rf.setNewTerm(0)
+	rf.convertToFollower(0)
 
-	go rf.heartbeatWorker()
 	go rf.electionCheckWorker()
+	for server, _ := range peers {
+		if server == me {
+			continue
+		}
+		go rf.updateFollowerWorker(server)
+	}
 
 	rf.readPersist(persister.ReadRaftState())
 
@@ -182,21 +203,61 @@ func (rf *Raft) majority() int {
 
 // returns true if the request should be accepted, false if it should be rejected
 func (rf *Raft) handleIncomingRequest(incomingTerm int) bool {
-	rf.electionTimeout = getNewElectionTimeout()
-
 	if incomingTerm < rf.currentTerm {
 		return false
 	}
 
 	if incomingTerm > rf.currentTerm {
-		rf.setNewTerm(incomingTerm)
+		rf.convertToFollower(incomingTerm)
 	}
 
 	return true
 }
 
-func (rf *Raft) setNewTerm(term int) {
+func (rf *Raft) convertToFollower(term int) {
 	rf.votedFor = -1
 	rf.currentTerm = term
-	rf.isLeader = false
+	if rf.isLeader {
+		DPrintf("Raft %d steps down as leader", rf.me)
+		rf.isLeader = false
+	}
+}
+
+func (rf *Raft) convertToCandidate() {
+	rf.currentTerm++
+	rf.votedFor = rf.me
+}
+
+func (rf *Raft) convertToLeader() {
+	rf.isLeader = true
+
+	rf.nextIndex = make([]int, len(rf.peers))
+	rf.matchIndex = make([]int, len(rf.peers))
+
+	lastLogIndex, _ := rf.log.lastEntryInfo()
+	for i, _ := range rf.peers {
+		rf.nextIndex[i] = lastLogIndex + 1
+		rf.matchIndex[i] = 0
+	}
+}
+
+func (rf *Raft) commitUntil(newCommitIndex int) {
+	firstCommitIndex := rf.commitIndex + 1
+	for i := firstCommitIndex; i <= newCommitIndex; i++ {
+		msg := ApplyMsg{}
+		entry := rf.log.getEntryAt(i)
+		msg.CommandValid = true
+		msg.Command = entry.Command
+		msg.CommandIndex = i
+
+		rf.applyCh <- msg
+		rf.commitIndex = i
+	}
+
+	if firstCommitIndex == newCommitIndex {
+		DPrintf("Raft %d commited cmd %d", rf.me, newCommitIndex)
+	} else if firstCommitIndex < newCommitIndex {
+		DPrintf("Raft %d commited cmd %d to %d", rf.me, firstCommitIndex, newCommitIndex)
+	}
+
 }

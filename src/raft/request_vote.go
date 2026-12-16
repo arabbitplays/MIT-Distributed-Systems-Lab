@@ -25,25 +25,19 @@ func (rf *Raft) RequestVote(args *RequestVoteArgs, reply *RequestVoteReply) {
 
 	reply.Term = rf.currentTerm
 
-	if rf.votedFor == args.CandidateId {
-		reply.VoteGranted = true
-		return
+	if rf.votedFor == args.CandidateId || rf.votedFor < 0 {
+		if !rf.isMoreUpToDate(args.LastLogIndex, args.LastLogTerm) {
+			// reset only when granting a vote
+			rf.electionTimeout = getNewElectionTimeout()
+
+			DPrintf("Raft %d votes for %d in term %d\n", rf.me, args.CandidateId, rf.currentTerm)
+			rf.votedFor = args.CandidateId
+			reply.VoteGranted = true
+			return
+		}
 	}
 
-	if rf.votedFor >= 0 {
-		reply.VoteGranted = false
-		return
-	}
-
-	if rf.isMoreUpToDate(args.LastLogIndex, args.LastLogTerm) {
-		reply.VoteGranted = false
-		return
-	}
-
-	DPrintf("Raft %d votes for %d in term %d\n", rf.me, args.CandidateId, rf.currentTerm)
-
-	rf.votedFor = args.CandidateId
-	reply.VoteGranted = true
+	reply.VoteGranted = false
 }
 
 func (rf *Raft) isMoreUpToDate(otherIndex int, otherTerm int) bool {
